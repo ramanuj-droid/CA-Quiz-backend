@@ -1,0 +1,64 @@
+
+import Support from "./adminSupport.model.js";
+import type { SupportSubject } from "./adminSupport.model.js";
+
+// Guest user support submission
+export const createGuestSupportService = async (data: {
+  name: string;
+  email: string;
+  subject: SupportSubject;
+  message: string;
+}) => {
+  const { name, email, subject, message } = data;
+
+  const ticket = await Support.create({
+    name: name.trim(),
+    email: email.toLowerCase().trim(),
+    subject,
+    message: message.trim(),
+    user: null,
+    status: "OPEN",
+  });
+
+  return {
+    id: ticket._id,
+    name: ticket.name,
+    email: ticket.email,
+    subject: ticket.subject,
+    message: ticket.message,
+    status: ticket.status,
+    createdAt: ticket.createdAt,
+  };
+};
+
+// Logged-in user support submission
+export const createUserSupportService = async (
+  user: {
+    id: string;
+    username: string;
+    email: string;
+  },
+  data: {
+    subject: SupportSubject;
+    message: string;
+  }
+) => {
+  const ticket = await Support.create({
+    user: user.id,
+    name: user.username,
+    email: user.email,
+    subject: data.subject,
+    message: data.message.trim(),
+    status: "OPEN",
+  });
+
+  return {
+    id: ticket._id,
+    name: ticket.name,
+    email: ticket.email,
+    subject: ticket.subject,
+    message: ticket.message,
+    status: ticket.status,
+    createdAt: ticket.createdAt,
+  };
+};

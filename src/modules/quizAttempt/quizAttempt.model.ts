@@ -1,0 +1,171 @@
+
+import mongoose, { Schema } from "mongoose";
+import type { Document, Model, Types } from "mongoose";
+
+export type QuizAttemptStatus =
+  | "IN_PROGRESS"
+  | "COMPLETED"
+  | "ABANDONED";
+
+export interface IAttemptAnswer {
+  question: Types.ObjectId;
+  selectedAnswers: string[];
+  correctAnswers: string[];
+  isCorrect: boolean;
+  pointsAwarded: number;
+}
+
+export interface IQuizAttempt extends Document {
+  user: Types.ObjectId;
+  quiz: Types.ObjectId;
+  exam: string;
+  category: string;
+
+  answers: IAttemptAnswer[];
+
+  totalQuestions: number;
+  correctAnswers: number;
+  incorrectAnswers: number;
+  unanswered: number;
+
+  score: number;
+  accuracy: number;
+
+  startedAt: Date;
+  completedAt?: Date;
+  timeTaken: number;
+
+  status: QuizAttemptStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const attemptAnswerSchema = new Schema<IAttemptAnswer>(
+  {
+    question: {
+      type: Schema.Types.ObjectId,
+      required: true,
+    },
+
+    selectedAnswers: {
+      type: [String],
+      default: [],
+    },
+
+    correctAnswers: {
+      type: [String],
+      required: true,
+    },
+
+    isCorrect: {
+      type: Boolean,
+      default: false,
+    },
+
+    pointsAwarded: {
+      type: Number,
+      default: 0,
+    },
+  },
+  { _id: false }
+);
+
+const quizAttemptSchema = new Schema<IQuizAttempt>(
+  {
+    user: {
+      type: Schema.Types.ObjectId,
+      ref: "Auth",
+      required: true,
+      index: true,
+    },
+
+    quiz: {
+      type: Schema.Types.ObjectId,
+      ref: "Quiz",
+      required: true,
+      index: true,
+    },
+
+    exam: {
+      type: String,
+      required: true,
+    },
+
+    category: {
+      type: String,
+      default: "GENERAL",
+    },
+
+    answers: {
+      type: [attemptAnswerSchema],
+      default: [],
+    },
+
+    totalQuestions: {
+      type: Number,
+      required: true,
+      min: 1,
+    },
+
+    correctAnswers: {
+      type: Number,
+      default: 0,
+    },
+
+    incorrectAnswers: {
+      type: Number,
+      default: 0,
+    },
+
+    unanswered: {
+      type: Number,
+      default: 0,
+    },
+
+    score: {
+      type: Number,
+      default: 0,
+    },
+
+    accuracy: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 100,
+    },
+
+    startedAt: {
+      type: Date,
+      default: Date.now,
+    },
+
+    completedAt: {
+      type: Date,
+    },
+
+    timeTaken: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    status: {
+      type: String,
+      enum: ["IN_PROGRESS", "COMPLETED", "ABANDONED"],
+      default: "IN_PROGRESS",
+      index: true,
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+quizAttemptSchema.index({ user: 1, completedAt: -1 });
+quizAttemptSchema.index({ status: 1, completedAt: -1 });
+
+const QuizAttempt: Model<IQuizAttempt> =
+  mongoose.models.QuizAttempt ||
+  mongoose.model<IQuizAttempt>("QuizAttempt", quizAttemptSchema);
+
+export default QuizAttempt;
