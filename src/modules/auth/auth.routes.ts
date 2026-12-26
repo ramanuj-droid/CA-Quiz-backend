@@ -4,6 +4,7 @@ import { Router } from "express";
 import {
   registerController,
   loginController,
+  getMeController,
   logoutController,
 } from "./auth.controller.js";
 
@@ -16,6 +17,9 @@ router.post("/register", registerController);
 
 // Login
 router.post("/login", loginController);
+
+// Get Current Authenticated User
+router.get("/me", protect, getMeController);
 
 // Logout
 router.post("/logout", protect, logoutController);

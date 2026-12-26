@@ -1,5 +1,5 @@
 
-import type { Request, Response } from "express";
+import type { Response } from "express";
 
 import {
   registerService,
@@ -7,6 +7,7 @@ import {
   logoutService,
 } from "./auth.service.js";
 
+import type { AuthRequest } from "../../middlewares/auth.middleware.js";
 import { env } from "../../config/env.js";
 
 // Cookie configuration
@@ -20,7 +21,7 @@ const cookieOptions = {
 
 // Register
 export const registerController = async (
-  req: Request,
+  req: AuthRequest,
   res: Response
 ): Promise<void> => {
   try {
@@ -44,7 +45,7 @@ export const registerController = async (
 
 // Login
 export const loginController = async (
-  req: Request,
+  req: AuthRequest,
   res: Response
 ): Promise<void> => {
   try {
@@ -68,9 +69,36 @@ export const loginController = async (
   }
 };
 
+// Get Current Authenticated User
+export const getMeController = async (
+  req: AuthRequest,
+  res: Response
+): Promise<void> => {
+  try {
+    if (!req.user) {
+      res.status(401).json({
+        success: false,
+        message: "Authentication required. Please login.",
+      });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Authenticated user fetched successfully.",
+      data: req.user,
+    });
+  } catch {
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch authenticated user.",
+    });
+  }
+};
+
 // Logout
 export const logoutController = async (
-  _req: Request,
+  _req: AuthRequest,
   res: Response
 ): Promise<void> => {
   try {

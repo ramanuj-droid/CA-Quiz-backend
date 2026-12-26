@@ -20,6 +20,20 @@ import type {
 
 import type { AuthRequest } from "../../middlewares/auth.middleware.js";
 
+const ALLOWED_SUBJECTS: SupportSubject[] = [
+  "LOGIN_ISSUE",
+  "ACCOUNT_RELATED",
+  "QUIZ_SUBMISSION",
+  "TECHNICAL_ISSUE",
+  "OTHER",
+];
+
+const ALLOWED_STATUSES: SupportStatus[] = [
+  "OPEN",
+  "IN_PROGRESS",
+  "RESOLVED",
+];
+
 // ==========================================
 // GUEST SUPPORT SUBMISSION
 // ==========================================
@@ -31,7 +45,12 @@ export const createGuestSupportController = async (
   try {
     const { name, email, subject, message } = req.body;
 
-    if (!name || !email || !subject || !message) {
+    if (
+      !name?.trim() ||
+      !email?.trim() ||
+      !subject ||
+      !message?.trim()
+    ) {
       res.status(400).json({
         success: false,
         message: "All fields are required.",
@@ -39,11 +58,19 @@ export const createGuestSupportController = async (
       return;
     }
 
+    if (!ALLOWED_SUBJECTS.includes(subject)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid support subject.",
+      });
+      return;
+    }
+
     const result = await createGuestSupportService({
-      name,
-      email,
-      subject: subject as SupportSubject,
-      message,
+      name: name.trim(),
+      email: email.trim(),
+      subject,
+      message: message.trim(),
     });
 
     res.status(201).json({
@@ -52,7 +79,7 @@ export const createGuestSupportController = async (
       data: result,
     });
   } catch (error) {
-    res.status(500).json({
+    res.status(400).json({
       success: false,
       message:
         error instanceof Error
@@ -73,10 +100,18 @@ export const createUserSupportController = async (
   try {
     const { subject, message } = req.body;
 
-    if (!subject || !message) {
+    if (!subject || !message?.trim()) {
       res.status(400).json({
         success: false,
         message: "Subject and message are required.",
+      });
+      return;
+    }
+
+    if (!ALLOWED_SUBJECTS.includes(subject)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid support subject.",
       });
       return;
     }
@@ -96,8 +131,8 @@ export const createUserSupportController = async (
         email: req.user.email,
       },
       {
-        subject: subject as SupportSubject,
-        message,
+        subject,
+        message: message.trim(),
       }
     );
 
@@ -107,7 +142,7 @@ export const createUserSupportController = async (
       data: result,
     });
   } catch (error) {
-    res.status(500).json({
+    res.status(400).json({
       success: false,
       message:
         error instanceof Error
@@ -187,13 +222,7 @@ export const updateSupportStatusController = async (
   try {
     const { status } = req.body;
 
-    const allowedStatuses: SupportStatus[] = [
-      "OPEN",
-      "IN_PROGRESS",
-      "RESOLVED",
-    ];
-
-    if (!allowedStatuses.includes(status)) {
+    if (!ALLOWED_STATUSES.includes(status)) {
       res.status(400).json({
         success: false,
         message: "Invalid support ticket status.",

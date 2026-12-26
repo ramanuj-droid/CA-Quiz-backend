@@ -15,7 +15,6 @@ import {
   adminOnly,
 } from "../../middlewares/auth.middleware.js";
 
-
 const router = Router();
 
 // ==========================================
@@ -29,11 +28,8 @@ router.post("/guest", createGuestSupportController);
 // LOGGED-IN USER SUPPORT API
 // ==========================================
 
-router.post(
-  "/",
-  protect,
-  createUserSupportController
-);
+// Authenticated user support submission
+router.post("/", protect, createUserSupportController);
 
 // ==========================================
 // ADMIN SUPPORT APIs

@@ -1,7 +1,11 @@
 
 import mongoose from "mongoose";
+
 import Support from "./adminSupport.model.js";
-import type { SupportSubject } from "./adminSupport.model.js";
+import type {
+  SupportSubject,
+  SupportStatus,
+} from "./adminSupport.model.js";
 
 // Get all support tickets with search and pagination
 export const getAllSupportService = async (query: {
@@ -53,11 +57,12 @@ export const getAllSupportService = async (query: {
 
 // Get support KPI
 export const getSupportKpiService = async () => {
-  const [totalTickets, openTickets, resolvedTickets] = await Promise.all([
-    Support.countDocuments(),
-    Support.countDocuments({ status: "OPEN" }),
-    Support.countDocuments({ status: "RESOLVED" }),
-  ]);
+  const [totalTickets, openTickets, resolvedTickets] =
+    await Promise.all([
+      Support.countDocuments(),
+      Support.countDocuments({ status: "OPEN" }),
+      Support.countDocuments({ status: "RESOLVED" }),
+    ]);
 
   return {
     totalTickets,
@@ -75,10 +80,23 @@ export const updateSupportStatusService = async (
     throw new Error("Invalid ticket ID.");
   }
 
+  const allowedStatuses: SupportStatus[] = [
+    "OPEN",
+    "IN_PROGRESS",
+    "RESOLVED",
+  ];
+
+  if (!allowedStatuses.includes(status)) {
+    throw new Error("Invalid support ticket status.");
+  }
+
   const updatedTicket = await Support.findByIdAndUpdate(
     ticketId,
     { status },
-    { new: true, runValidators: true }
+    {
+      new: true,
+      runValidators: true,
+    }
   );
 
   if (!updatedTicket) {

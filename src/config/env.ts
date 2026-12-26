@@ -24,15 +24,20 @@ export const env = {
   CLIENT_URL:
     process.env.CLIENT_URL || "http://localhost:3000",
 
+  // Database
   MONGODB_URI: process.env.MONGODB_URI!,
 
+  // Authentication
   JWT_SECRET: process.env.JWT_SECRET!,
-
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || "7d",
 
-  NEWSDATA_API_KEY: process.env.NEWSDATA_API_KEY || "",
+  // GNews API
+  GNEWS_API_KEY: process.env.GNEWS_API_KEY || "",
+  GNEWS_BASE_URL:
+    process.env.GNEWS_BASE_URL || "https://gnews.io/api/v4",
 
-  //GEMINI_API_KEY: process.env.GEMINI_API_KEY || "",
-
-  //GEMINI_MODEL: process.env.GEMINI_MODEL || "",
+  // Gemini API
+  GEMINI_API_KEY: process.env.GEMINI_API_KEY || "",
+  GEMINI_MODEL:
+    process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
 };
