@@ -1,4 +1,3 @@
-
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -9,6 +8,7 @@ import { env } from "./config/env.js";
 
 // Authentication
 import authRoutes from "./modules/auth/auth.routes.js";
+import profileRoutes from "./modules/profile/profile.routes.js";
 
 // Admin modules
 import adminUsersRoutes from "./modules/adminUsers/adminUsers.routes.js";
@@ -19,7 +19,10 @@ import dailyCARoutes from "./modules/dailyCA/dailyCA.routes.js";
 import leaderboardRoutes from "./modules/leaderboard/leaderboard.routes.js";
 import quizRoutes from "./modules/quiz/quiz.routes.js";
 
-// const app
+// Quiz Attempts
+import quizAttemptRoutes from "./modules/quizAttempt/quizAttempt.routes.js";
+
+// Application
 const app = express();
 
 // Security middleware
@@ -47,13 +50,17 @@ if (env.NODE_ENV === "development") {
 
 // Authentication routes
 app.use("/api/auth", authRoutes);
+app.use("/api/profile", profileRoutes);
 
 // Public/user-facing routes
 app.use("/api/leaderboard", leaderboardRoutes);
 app.use("/api/quiz", quizRoutes);
 
-// Daily current affairs
-app.use("/api/admin/daily-ca", dailyCARoutes);
+// Quiz Attempt routes
+app.use("/api/quiz-attempts", quizAttemptRoutes);
+
+// Daily Current Affairs
+app.use("/api/daily-ca", dailyCARoutes);
 
 // Admin routes
 app.use("/api/admin/users", adminUsersRoutes);

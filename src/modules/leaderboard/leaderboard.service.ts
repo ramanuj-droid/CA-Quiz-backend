@@ -5,23 +5,22 @@ import QuizAttempt from "../quizAttempt/quizAttempt.model.js";
 
 type LeaderboardPeriod = "weekly" | "monthly" | "all-time";
 
-type LeaderboardExam =
-  | "OVERALL"
-  | "UPSC"
-  | "SSC"
-  | "BANKING"
-  | "RAILWAY"
-  | "STATE_PSC"
-  | "DEFENCE"
-  | "TEACHING";
+type LeaderboardExam =  | "OVERALL"  | "UPSC"  | "SSC"  | "BANKING"  | "RAILWAY"  | "STATE_PSC"  | "DEFENCE"  | "TEACHING";
 
-interface LeaderboardQuery {
-  period?: string;
-  exam?: string;
-  page?: string;
-  limit?: string;
-  search?: string;
+interface LeaderboardQuery { period?: string; exam?: string; page?: string; limit?: string; search?: string;}
+
+interface RankingRecord {
+  _id: mongoose.Types.ObjectId;
+  points: number;
+  quizzes: number;
+  correctAnswers: number;
+  totalQuestions: number;
+  accuracy: number;
 }
+
+const ALLOWED_PERIODS: LeaderboardPeriod[] = [  "weekly",  "monthly",  "all-time",];
+
+const ALLOWED_EXAMS: LeaderboardExam[] = [  "OVERALL",  "UPSC",  "SSC",  "BANKING",  "RAILWAY",  "STATE_PSC",  "DEFENCE",  "TEACHING",];
 
 const getPeriodDate = (period: LeaderboardPeriod): Date | null => {
   const now = new Date();
@@ -41,34 +40,99 @@ const getPeriodDate = (period: LeaderboardPeriod): Date | null => {
   return null;
 };
 
-// Common leaderboard aggregation
-const getLeaderboardData = async (
-  query: LeaderboardQuery = {}
-) => {
+const getValidatedFilters = (query: LeaderboardQuery) => {
   const period = (query.period || "all-time") as LeaderboardPeriod;
   const exam = (query.exam || "OVERALL") as LeaderboardExam;
 
-  const allowedPeriods = ["weekly", "monthly", "all-time"];
-  const allowedExams = [
-    "OVERALL",
-    "UPSC",
-    "SSC",
-    "BANKING",
-    "RAILWAY",
-    "STATE_PSC",
-    "DEFENCE",
-    "TEACHING",
-  ];
-
-  if (!allowedPeriods.includes(period)) {
+  if (!ALLOWED_PERIODS.includes(period)) {
     throw new Error("Invalid leaderboard period.");
   }
 
-  if (!allowedExams.includes(exam)) {
+  if (!ALLOWED_EXAMS.includes(exam)) {
     throw new Error("Invalid exam filter.");
   }
 
-  const match: Record<string, unknown> = {};
+  return { period, exam };
+};
+
+// Get consecutive activity streaks in IST.
+const getStreakMap = async (
+  userIds: mongoose.Types.ObjectId[]
+): Promise<Map<string, number>> => {
+  if (!userIds.length) return new Map();
+
+  const activity = await QuizAttempt.aggregate([
+    {
+      $match: {
+        user: { $in: userIds },
+        status: "COMPLETED",
+        completedAt: { $ne: null },
+      },
+    },
+    {
+      $group: {
+        _id: "$user",
+        dates: {
+          $addToSet: {
+            $dateToString: {
+              format: "%Y-%m-%d",
+              date: "$completedAt",
+              timezone: "Asia/Kolkata",
+            },
+          },
+        },
+      },
+    },
+  ]);
+
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
+  const todayDate = new Date(`${today}T00:00:00.000Z`);
+
+  const streakMap = new Map<string, number>();
+
+  for (const item of activity) {
+    const dates = new Set<string>(item.dates);
+
+    let currentDate = new Date(todayDate);
+
+    // A streak can continue from yesterday if the user
+    // has not completed a quiz today.
+    if (!dates.has(today)) {
+      currentDate.setUTCDate(currentDate.getUTCDate() - 1);
+    }
+
+    let streak = 0;
+
+    while (true) {
+      const dateKey = currentDate.toISOString().slice(0, 10);
+
+      if (!dates.has(dateKey)) break;
+
+      streak++;
+      currentDate.setUTCDate(currentDate.getUTCDate() - 1);
+    }
+
+    streakMap.set(item._id.toString(), streak);
+  }
+
+  return streakMap;
+};
+
+// Common leaderboard aggregation.
+const getLeaderboardData = async (query: LeaderboardQuery = {}) => {
+  const { period, exam } = getValidatedFilters(query);
+
+  const match: Record<string, unknown> = {
+    status: "COMPLETED",
+    user: { $ne: null },
+    completedAt: { $ne: null },
+  };
 
   const startDate = getPeriodDate(period);
 
@@ -76,13 +140,16 @@ const getLeaderboardData = async (
     match.completedAt = { $gte: startDate };
   }
 
-  if (exam !== "OVERALL") {
+  if (exam === "SSC") {
+    match.exam = {
+      $in: ["SSC_CGL", "SSC_CHSL", "SSC_MTS"],
+    };
+  } else if (exam !== "OVERALL") {
     match.exam = exam;
   }
 
-  const rankings = await QuizAttempt.aggregate([
+  const rankings = (await QuizAttempt.aggregate([
     { $match: match },
-
     {
       $group: {
         _id: "$user",
@@ -90,10 +157,8 @@ const getLeaderboardData = async (
         quizzes: { $sum: 1 },
         correctAnswers: { $sum: "$correctAnswers" },
         totalQuestions: { $sum: "$totalQuestions" },
-        lastActivity: { $max: "$completedAt" },
       },
     },
-
     {
       $addFields: {
         accuracy: {
@@ -115,9 +180,15 @@ const getLeaderboardData = async (
         },
       },
     },
-
-    { $sort: { points: -1, accuracy: -1, quizzes: -1 } },
-  ]);
+    {
+      $sort: {
+        points: -1,
+        accuracy: -1,
+        quizzes: -1,
+        _id: 1,
+      },
+    },
+  ])) as RankingRecord[];
 
   if (!rankings.length) return [];
 
@@ -135,30 +206,39 @@ const getLeaderboardData = async (
     users.map((user) => [user._id.toString(), user])
   );
 
+  // Remove inactive, deleted, or non-user accounts before assigning ranks.
   const validRankings = rankings.filter((item) =>
     userMap.has(item._id.toString())
   );
 
-  return Promise.all(
-    validRankings.map(async (item, index) => {
-      const user = userMap.get(item._id.toString())!;
+  if (!validRankings.length) return [];
 
-      return {
-        rank: index + 1,
-        userId: item._id,
-        username: user.username,
-        email: user.email,
-        exam: user.examPreference || "OTHER",
-        points: item.points,
-        quizzes: item.quizzes,
-        accuracy: Number(item.accuracy.toFixed(1)),
-        streak: 0,
-      };
-    })
-  );
+  const validUserIds = validRankings.map((item) => item._id);
+  const streakMap = await getStreakMap(validUserIds);
+
+  return validRankings.map((item, index) => {
+    const user = userMap.get(item._id.toString())!;
+
+    const displayExam =
+      exam !== "OVERALL"
+        ? exam
+        : user.examPreference || "OTHER";
+
+    return {
+      rank: index + 1,
+      userId: item._id,
+      username: user.username,
+      email: user.email,
+      exam: displayExam,
+      points: item.points,
+      quizzes: item.quizzes,
+      accuracy: Number(item.accuracy.toFixed(1)),
+      streak: streakMap.get(item._id.toString()) || 0,
+    };
+  });
 };
 
-// Get leaderboard overview
+// Get leaderboard overview.
 export const getLeaderboardOverviewService = async () => {
   const [totalStudents, quizStats] = await Promise.all([
     Auth.countDocuments({
@@ -167,6 +247,13 @@ export const getLeaderboardOverviewService = async () => {
     }),
 
     QuizAttempt.aggregate([
+      {
+        $match: {
+          status: "COMPLETED",
+          user: { $ne: null },
+          completedAt: { $ne: null },
+        },
+      },
       {
         $group: {
           _id: null,
@@ -184,18 +271,23 @@ export const getLeaderboardOverviewService = async () => {
   };
 };
 
-// Get top three students
-export const getTopThreeService = async (query: LeaderboardQuery) => {
+// Get top three students.
+export const getTopThreeService = async (
+  query: LeaderboardQuery
+) => {
   const rankings = await getLeaderboardData(query);
   return rankings.slice(0, 3);
 };
 
-// Get paginated leaderboard
+// Get paginated leaderboard.
 export const getLeaderboardService = async (
   query: LeaderboardQuery
 ) => {
   const page = Math.max(1, Number(query.page) || 1);
-  const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
+  const limit = Math.min(
+    100,
+    Math.max(1, Number(query.limit) || 10)
+  );
 
   let rankings = await getLeaderboardData(query);
 
@@ -223,7 +315,7 @@ export const getLeaderboardService = async (
   };
 };
 
-// Get logged-in user's rank
+// Get logged-in user's rank.
 export const getMyRankService = async (
   userId: string,
   query: LeaderboardQuery
@@ -234,13 +326,9 @@ export const getMyRankService = async (
 
   const rankings = await getLeaderboardData(query);
 
-  const myRank = rankings.find(
-    (item) => item.userId.toString() === userId
+  return (
+    rankings.find(
+      (item) => item.userId.toString() === userId
+    ) || null
   );
-
-  if (!myRank) {
-    return null;
-  }
-
-  return myRank;
 };

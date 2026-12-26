@@ -1,5 +1,6 @@
-
 import type { Response } from "express";
+import { randomBytes } from "crypto";
+
 import type { AuthRequest } from "../../middlewares/auth.middleware.js";
 
 import {
@@ -8,7 +9,47 @@ import {
   getMyAttemptsService,
   getQuizAttemptByIdService,
   getMyPerformanceService,
+  type AttemptOwner,
 } from "./quizAttempt.service.js";
+
+const GUEST_COOKIE_NAME = "ca_guest_session";
+const GUEST_COOKIE_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
+
+// Get authenticated user or guest ownership.
+const getAttemptOwner = (
+  req: AuthRequest,
+  res: Response
+): AttemptOwner => {
+  // Logged-in user
+  if (req.user) {
+    return {
+      userId: req.user.id,
+    };
+  }
+
+  // Guest session
+  let guestSessionId = req.cookies?.[GUEST_COOKIE_NAME];
+
+  // Generate a new session if one does not exist or is invalid.
+  if (
+    typeof guestSessionId !== "string" ||
+    !/^[a-f0-9]{64}$/i.test(guestSessionId)
+  ) {
+    guestSessionId = randomBytes(32).toString("hex");
+
+    res.cookie(GUEST_COOKIE_NAME, guestSessionId, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      maxAge: GUEST_COOKIE_MAX_AGE,
+      path: "/api/quiz-attempts",
+    });
+  }
+
+  return {
+    guestSessionId,
+  };
+};
 
 // Start quiz attempt
 export const startQuizAttemptController = async (
@@ -16,8 +57,10 @@ export const startQuizAttemptController = async (
   res: Response
 ): Promise<void> => {
   try {
+    const owner = getAttemptOwner(req, res);
+
     const result = await startQuizAttemptService(
-      req.user!.id,
+      owner,
       req.body.quizId
     );
 
@@ -43,8 +86,10 @@ export const submitQuizAttemptController = async (
   res: Response
 ): Promise<void> => {
   try {
+    const owner = getAttemptOwner(req, res);
+
     const result = await submitQuizAttemptService(
-      req.user!.id,
+      owner,
       req.params.id,
       req.body.answers
     );
@@ -75,7 +120,7 @@ export const submitQuizAttemptController = async (
   }
 };
 
-// Get user's attempt history
+// Get user's attempt history (authenticated only)
 export const getMyAttemptsController = async (
   req: AuthRequest,
   res: Response
@@ -106,14 +151,16 @@ export const getMyAttemptsController = async (
   }
 };
 
-// Get single attempt details
+// Get single attempt details (authenticated only)
 export const getQuizAttemptByIdController = async (
   req: AuthRequest,
   res: Response
 ): Promise<void> => {
   try {
     const result = await getQuizAttemptByIdService(
-      req.user!.id,
+      {
+        userId: req.user!.id,
+      },
       req.params.id
     );
 
@@ -138,7 +185,7 @@ export const getQuizAttemptByIdController = async (
   }
 };
 
-// Get user performance
+// Get user performance (authenticated only)
 export const getMyPerformanceController = async (
   req: AuthRequest,
   res: Response

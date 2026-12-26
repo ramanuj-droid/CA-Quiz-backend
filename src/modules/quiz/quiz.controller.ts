@@ -1,48 +1,18 @@
 import type { Request, Response, NextFunction } from "express";
-import { randomUUID } from "node:crypto";
+import mongoose from "mongoose";
 
-import {  generateQuizSchema,  submitQuizSchema,  checkAnswerSchema,} from "./quiz.validation.js";
-
+import Quiz from "./quiz.model.js";
+import { generateQuizSchema, submitQuizSchema, checkAnswerSchema,} from "./quiz.validation.js";
 import { generateQuizQuestions } from "./quiz.generator.js";
-
-import type {
-  GeneratedQuestion,
-  OptionValue,
-} from "./quiz.types.js";
-
-interface StoredQuiz {
-  answers: Map<string, OptionValue>;
-  explanations: Map<string, string>;
-  expiresAt: number;
-}
-
-const quizSessions = new Map<string, StoredQuiz>();
-
-const QUIZ_SESSION_TTL = 60 * 60 * 1000;
-
-// ============================================
-// CLEAN EXPIRED SESSIONS
-// ============================================
-
-const cleanExpiredSessions = () => {
-  const now = Date.now();
-
-  for (const [quizId, session] of quizSessions.entries()) {
-    if (session.expiresAt <= now) {
-      quizSessions.delete(quizId);
-    }
-  }
-};
+import { QUIZ_SOURCE_CONFIG } from "./quiz.constants.js";
 
 // ============================================
 // PUBLIC QUESTIONS
 // ============================================
 
-const getPublicQuestions = (
-  questions: GeneratedQuestion[]
-) => {
-  return questions.map((question, index) => ({
-    questionId: `q${index + 1}`,
+const getPublicQuestions = (questions: any[]) => {
+  return questions.map((question) => ({
+    questionId: question._id.toString(),
     question: question.question,
     options: question.options,
     subject: question.subject,
@@ -54,11 +24,7 @@ const getPublicQuestions = (
 // GENERATE QUIZ - PUBLIC
 // ============================================
 
-export const generateQuizController = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const generateQuizController = async ( req: Request, res: Response, next: NextFunction) => {
   try {
     const validation = generateQuizSchema.safeParse(req.body);
 
@@ -72,6 +38,7 @@ export const generateQuizController = async (
 
     const { exam, questionCount } = validation.data;
 
+    // Generate questions using Gemini.
     const questions = await generateQuizQuestions(
       exam,
       questionCount
@@ -80,39 +47,40 @@ export const generateQuizController = async (
     if (questions.length !== questionCount) {
       return res.status(500).json({
         success: false,
-        message: "Unable to generate the requested number of questions.",
+        message:
+          "Unable to generate the requested number of questions.",
       });
     }
 
-    const quizId = randomUUID();
+    // Calculate the source period used by the generator.
+    const toDate = new Date();
+    const fromDate = new Date(toDate);
 
-    const answerKey = new Map<string, OptionValue>();
-    const explanations = new Map<string, string>();
+    fromDate.setMonth(
+      fromDate.getMonth() -
+        QUIZ_SOURCE_CONFIG.DEFAULT_PERIOD_MONTHS
+    );
 
-    questions.forEach((question, index) => {
-      const questionId = `q${index + 1}`;
-
-      answerKey.set(questionId, question.correctAnswer);
-      explanations.set(questionId, question.explanation);
-    });
-
-    cleanExpiredSessions();
-
-    quizSessions.set(quizId, {
-      answers: answerKey,
-      explanations,
-      expiresAt: Date.now() + QUIZ_SESSION_TTL,
+    // Persist the complete quiz in MongoDB.
+    const quiz = await Quiz.create({
+      exam,
+      questions,
+      questionCount: questions.length,
+      sourcePeriod: {
+        from: fromDate.toISOString(),
+        to: toDate.toISOString(),
+      },
+      isPublished: true,
     });
 
     return res.status(201).json({
       success: true,
       message: "Quiz generated successfully.",
       data: {
-        quizId,
-        exam,
-        questionCount: questions.length,
-        questions: getPublicQuestions(questions),
-        expiresIn: QUIZ_SESSION_TTL / 1000,
+        quizId: quiz._id.toString(),
+        exam: quiz.exam,
+        questionCount: quiz.questionCount,
+        questions: getPublicQuestions(quiz.questions),
       },
     });
   } catch (error) {
@@ -124,11 +92,7 @@ export const generateQuizController = async (
 // CHECK ANSWER - PUBLIC
 // ============================================
 
-export const checkAnswerController = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const checkAnswerController = async ( req: Request,  res: Response,  next: NextFunction) => {
   try {
     const validation = checkAnswerSchema.safeParse(req.body);
 
@@ -140,50 +104,54 @@ export const checkAnswerController = async (
       });
     }
 
-    const {
-      quizId,
-      questionId,
-      selectedAnswer,
-    } = validation.data;
+    const { quizId, questionId, selectedAnswer, } = validation.data;
 
-    cleanExpiredSessions();
-
-    const session = quizSessions.get(quizId);
-
-    if (!session) {
-      return res.status(404).json({
+    // Validate MongoDB IDs.
+    if (
+      !mongoose.isValidObjectId(quizId) ||
+      !mongoose.isValidObjectId(questionId)
+    ) {
+      return res.status(400).json({
         success: false,
-        message: "Quiz session not found or expired.",
+        message: "Invalid quiz or question ID.",
       });
     }
 
-    const correctAnswer = session.answers.get(questionId);
+    // Retrieve quiz from MongoDB.
+    const quiz = await Quiz.findOne({
+      _id: quizId,
+      isPublished: true,
+    });
 
-    if (!correctAnswer) {
+    if (!quiz) {
+      return res.status(404).json({
+        success: false,
+        message: "Quiz not found.",
+      });
+    }
+
+    // Find the requested question.
+    const question = quiz.questions.find(
+      (item) => item._id.toString() === questionId
+    );
+
+    if (!question) {
       return res.status(404).json({
         success: false,
         message: "Question not found in this quiz.",
       });
     }
 
-    const explanation = session.explanations.get(questionId);
-
-    if (!explanation) {
-      return res.status(500).json({
-        success: false,
-        message: "Explanation unavailable for this question.",
-      });
-    }
-
-    const isCorrect = selectedAnswer === correctAnswer;
+    const isCorrect =
+      selectedAnswer === question.correctAnswer;
 
     return res.status(200).json({
       success: true,
       message: "Answer checked successfully.",
       data: {
         isCorrect,
-        correctAnswer,
-        explanation,
+        correctAnswer: question.correctAnswer,
+        explanation: question.explanation,
       },
     });
   } catch (error) {
@@ -195,11 +163,7 @@ export const checkAnswerController = async (
 // SUBMIT QUIZ - PUBLIC
 // ============================================
 
-export const submitQuizController = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const submitQuizController = async ( req: Request, res: Response, next: NextFunction) => {
   try {
     const validation = submitQuizSchema.safeParse(req.body);
 
@@ -213,22 +177,36 @@ export const submitQuizController = async (
 
     const { quizId, answers } = validation.data;
 
-    cleanExpiredSessions();
-
-    const session = quizSessions.get(quizId);
-
-    if (!session) {
-      return res.status(404).json({
+    if (!mongoose.isValidObjectId(quizId)) {
+      return res.status(400).json({
         success: false,
-        message: "Quiz session not found or expired.",
+        message: "Invalid quiz ID.",
       });
     }
 
+    // Retrieve quiz from MongoDB.
+    const quiz = await Quiz.findOne({
+      _id: quizId,
+      isPublished: true,
+    });
+
+    if (!quiz) {
+      return res.status(404).json({
+        success: false,
+        message: "Quiz not found.",
+      });
+    }
+
+    // Validate submitted question IDs.
     const answerIds = new Set<string>();
 
     for (const answer of answers) {
       if (
-        !session.answers.has(answer.questionId) ||
+        !mongoose.isValidObjectId(answer.questionId) ||
+        !quiz.questions.some(
+          (question) =>
+            question._id.toString() === answer.questionId
+        ) ||
         answerIds.has(answer.questionId)
       ) {
         return res.status(400).json({
@@ -240,7 +218,8 @@ export const submitQuizController = async (
       answerIds.add(answer.questionId);
     }
 
-    if (answerIds.size !== session.answers.size) {
+    // Require an answer entry for every question.
+    if (answerIds.size !== quiz.questions.length) {
       return res.status(400).json({
         success: false,
         message:
@@ -248,27 +227,26 @@ export const submitQuizController = async (
       });
     }
 
-    const totalQuestions = session.answers.size;
+    // Calculate results using MongoDB answer keys.
+    const totalQuestions = quiz.questions.length;
 
     let correct = 0;
     let wrong = 0;
     let attempted = 0;
 
-    for (const [questionId, correctAnswer] of session.answers) {
+    for (const question of quiz.questions) {
       const submittedAnswer = answers.find(
-        (answer) => answer.questionId === questionId
+        (answer) =>
+          answer.questionId === question._id.toString()
       );
 
-      if (
-        !submittedAnswer ||
-        submittedAnswer.selectedAnswer === null
-      ) {
+      if ( !submittedAnswer || submittedAnswer.selectedAnswer === null) {
         continue;
       }
 
       attempted++;
 
-      if (submittedAnswer.selectedAnswer === correctAnswer) {
+      if ( submittedAnswer.selectedAnswer === question.correctAnswer) {
         correct++;
       } else {
         wrong++;
@@ -277,6 +255,7 @@ export const submitQuizController = async (
 
     const unanswered = totalQuestions - attempted;
 
+    // Current scoring configuration: +1 correct, 0 wrong.
     const score = correct;
 
     const percentage =
@@ -286,13 +265,12 @@ export const submitQuizController = async (
           )
         : 0;
 
-    // Delete session after successful submission.
-    quizSessions.delete(quizId);
-
     return res.status(200).json({
       success: true,
       message: "Quiz submitted successfully.",
       data: {
+        quizId: quiz._id.toString(),
+        exam: quiz.exam,
         totalQuestions,
         attempted,
         correct,

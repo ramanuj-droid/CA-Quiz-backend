@@ -1,11 +1,7 @@
-
 import dotenv from "dotenv";
-
 dotenv.config();
 
-const requiredEnv = [
-  "MONGODB_URI",
-  "JWT_SECRET",
+const requiredEnv = [ "MONGODB_URI", "JWT_SECRET",
 ] as const;
 
 for (const key of requiredEnv) {
@@ -31,12 +27,15 @@ export const env = {
   JWT_SECRET: process.env.JWT_SECRET!,
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || "7d",
 
-  // GNews API
+  // Quiz - GNews API
   GNEWS_API_KEY: process.env.GNEWS_API_KEY || "",
   GNEWS_BASE_URL:
     process.env.GNEWS_BASE_URL || "https://gnews.io/api/v4",
 
-  // Gemini API
+  // Daily CA - NewsData.io API
+  NEWSDATA_API_KEY: process.env.NEWSDATA_API_KEY || "",
+
+  // Gemini API - Quiz Question Generation
   GEMINI_API_KEY: process.env.GEMINI_API_KEY || "",
   GEMINI_MODEL:
     process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",

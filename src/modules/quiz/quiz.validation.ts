@@ -5,6 +5,10 @@ import {
   ALLOWED_QUESTION_COUNTS,
 } from "./quiz.constants.js";
 
+// ============================================
+// CONSTANTS
+// ============================================
+
 const EXAM_TYPES = [
   "UPSC",
   "SSC_CGL",
@@ -13,6 +17,20 @@ const EXAM_TYPES = [
   "BANKING",
   "RAILWAY",
 ] as const;
+
+const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
+
+// ============================================
+// REUSABLE VALIDATORS
+// ============================================
+
+const objectIdSchema = z
+  .string()
+  .trim()
+  .regex(
+    OBJECT_ID_REGEX,
+    "Invalid MongoDB ObjectId."
+  );
 
 // ============================================
 // GENERATE QUIZ VALIDATION
@@ -44,15 +62,9 @@ export const generateQuizSchema = z.object({
 // ============================================
 
 export const checkAnswerSchema = z.object({
-  quizId: z
-    .string()
-    .trim()
-    .min(1, "Quiz ID is required."),
+  quizId: objectIdSchema,
 
-  questionId: z
-    .string()
-    .trim()
-    .min(1, "Question ID is required."),
+  questionId: objectIdSchema,
 
   selectedAnswer: z.enum(["A", "B", "C", "D"], {
     message: "Please select a valid answer.",
@@ -64,18 +76,12 @@ export const checkAnswerSchema = z.object({
 // ============================================
 
 export const submitQuizSchema = z.object({
-  quizId: z
-    .string()
-    .trim()
-    .min(1, "Quiz ID is required."),
+  quizId: objectIdSchema,
 
   answers: z
     .array(
       z.object({
-        questionId: z
-          .string()
-          .trim()
-          .min(1, "Question ID is required."),
+        questionId: objectIdSchema,
 
         selectedAnswer: z
           .enum(["A", "B", "C", "D"])

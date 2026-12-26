@@ -1,11 +1,7 @@
-
 import mongoose, { Schema } from "mongoose";
 import type { Document, Model, Types } from "mongoose";
 
-export type QuizAttemptStatus =
-  | "IN_PROGRESS"
-  | "COMPLETED"
-  | "ABANDONED";
+export type QuizAttemptStatus = | "IN_PROGRESS" | "COMPLETED" | "ABANDONED";
 
 export interface IAttemptAnswer {
   question: Types.ObjectId;
@@ -16,7 +12,9 @@ export interface IAttemptAnswer {
 }
 
 export interface IQuizAttempt extends Document {
-  user: Types.ObjectId;
+  user: Types.ObjectId | null;
+  guestSessionId: string | null;
+
   quiz: Types.ObjectId;
   exam: string;
   category: string;
@@ -39,6 +37,8 @@ export interface IQuizAttempt extends Document {
   createdAt: Date;
   updatedAt: Date;
 }
+
+//======== ATTEMPT ANSWER SCHEMA =======================
 
 const attemptAnswerSchema = new Schema<IAttemptAnswer>(
   {
@@ -70,13 +70,44 @@ const attemptAnswerSchema = new Schema<IAttemptAnswer>(
   { _id: false }
 );
 
+
+//================ QUIZ ATTEMPT SCHEMA =======================
+
 const quizAttemptSchema = new Schema<IQuizAttempt>(
   {
+    // Registered user ID.
     user: {
       type: Schema.Types.ObjectId,
       ref: "Auth",
-      required: true,
+      default: null,
       index: true,
+      validate: {
+        validator: function (
+          this: IQuizAttempt,
+          value: Types.ObjectId | null
+        ) {
+          return Boolean(value) !== Boolean(this.guestSessionId);
+        },
+        message:
+          "An attempt must belong to either a registered user or a guest session.",
+      },
+    },
+
+    // Secure guest session identifier.
+    guestSessionId: {
+      type: String,
+      default: null,
+      index: true,
+      validate: {
+        validator: function (
+          this: IQuizAttempt,
+          value: string | null
+        ) {
+          return Boolean(value) !== Boolean(this.user);
+        },
+        message:
+          "An attempt must belong to either a registered user or a guest session.",
+      },
     },
 
     quiz: {
@@ -110,16 +141,19 @@ const quizAttemptSchema = new Schema<IQuizAttempt>(
     correctAnswers: {
       type: Number,
       default: 0,
+      min: 0,
     },
 
     incorrectAnswers: {
       type: Number,
       default: 0,
+      min: 0,
     },
 
     unanswered: {
       type: Number,
       default: 0,
+      min: 0,
     },
 
     score: {
@@ -161,11 +195,17 @@ const quizAttemptSchema = new Schema<IQuizAttempt>(
   }
 );
 
-quizAttemptSchema.index({ user: 1, completedAt: -1 });
-quizAttemptSchema.index({ status: 1, completedAt: -1 });
+//====================== INDEXES ======================
+
+quizAttemptSchema.index({ user: 1, completedAt: -1, });
+quizAttemptSchema.index({ guestSessionId: 1, completedAt: -1, });
+quizAttemptSchema.index({ status: 1, completedAt: -1,});
+quizAttemptSchema.index({ quiz: 1, status: 1,});
+
+//====================== MODEL ======================
 
 const QuizAttempt: Model<IQuizAttempt> =
   mongoose.models.QuizAttempt ||
-  mongoose.model<IQuizAttempt>("QuizAttempt", quizAttemptSchema);
+  mongoose.model<IQuizAttempt>( "QuizAttempt", quizAttemptSchema );
 
 export default QuizAttempt;

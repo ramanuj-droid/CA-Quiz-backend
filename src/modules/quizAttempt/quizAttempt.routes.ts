@@ -1,4 +1,3 @@
-
 import { Router } from "express";
 
 import {
@@ -9,26 +8,21 @@ import {
   getMyPerformanceController,
 } from "./quizAttempt.controller.js";
 
-import { protect } from "../../middlewares/auth.middleware.js";
+import { protect, optionalProtect,} from "../../middlewares/auth.middleware.js";
 
 const router = Router();
 
-// All quiz attempt routes require login
-router.use(protect);
+// Start a quiz (supports guests and logged-in users)
+router.post("/start", optionalProtect, startQuizAttemptController);
 
-// Start a quiz
-router.post("/start", startQuizAttemptController);
+// Submit answers (supports guests and logged-in users)
+router.post("/:id/submit", optionalProtect, submitQuizAttemptController);
 
-// Submit answers
-router.post("/:id/submit", submitQuizAttemptController);
+// The following routes require authentication
+router.get("/my", protect, getMyAttemptsController);
 
-// Get user's attempt history
-router.get("/my", getMyAttemptsController);
+router.get("/performance", protect, getMyPerformanceController);
 
-// Get user's performance statistics
-router.get("/performance", getMyPerformanceController);
-
-// Get individual attempt details
-router.get("/:id", getQuizAttemptByIdController);
+router.get("/:id", protect, getQuizAttemptByIdController);
 
 export default router;
