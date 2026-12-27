@@ -2,7 +2,10 @@
 import Support from "./adminSupport.model.js";
 import type { SupportSubject } from "./adminSupport.model.js";
 
-// Guest user support submission
+// ==========================================
+// GUEST USER SUPPORT SUBMISSION
+// ==========================================
+
 export const createGuestSupportService = async (data: {
   name: string;
   email: string;
@@ -16,7 +19,6 @@ export const createGuestSupportService = async (data: {
     email: email.toLowerCase().trim(),
     subject,
     message: message.trim(),
-    user: null,
     status: "OPEN",
   });
 
@@ -31,7 +33,10 @@ export const createGuestSupportService = async (data: {
   };
 };
 
-// Logged-in user support submission
+// ==========================================
+// LOGGED-IN USER SUPPORT SUBMISSION
+// ==========================================
+
 export const createUserSupportService = async (
   user: {
     id: string;

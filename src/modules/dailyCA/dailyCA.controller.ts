@@ -1,28 +1,24 @@
-
 import type { Request, Response } from "express";
-
 import { getDailyCANewsService } from "./dailyCA.service.js";
 
 export const getDailyCANewsController = async (
   req: Request,
   res: Response
-) => {
+): Promise<void> => {
   try {
+    const category =
+      typeof req.query.category === "string" ? req.query.category : undefined;
+
+    const q =
+      typeof req.query.q === "string" ? req.query.q : undefined;
+
+    const page =
+      typeof req.query.page === "string" ? req.query.page : undefined;
+
     const result = await getDailyCANewsService({
-      category:
-        typeof req.query.category === "string"
-          ? req.query.category
-          : undefined,
-
-      q:
-        typeof req.query.q === "string"
-          ? req.query.q
-          : undefined,
-
-      page:
-        typeof req.query.page === "string"
-          ? req.query.page
-          : undefined,
+      ...(category !== undefined && { category }),
+      ...(q !== undefined && { q }),
+      ...(page !== undefined && { page }),
     });
 
     res.status(200).json({

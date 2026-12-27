@@ -20,17 +20,14 @@ const getAttemptOwner = (
   req: AuthRequest,
   res: Response
 ): AttemptOwner => {
-  // Logged-in user
   if (req.user) {
     return {
       userId: req.user.id,
     };
   }
 
-  // Guest session
   let guestSessionId = req.cookies?.[GUEST_COOKIE_NAME];
 
-  // Generate a new session if one does not exist or is invalid.
   if (
     typeof guestSessionId !== "string" ||
     !/^[a-f0-9]{64}$/i.test(guestSessionId)
@@ -86,11 +83,21 @@ export const submitQuizAttemptController = async (
   res: Response
 ): Promise<void> => {
   try {
+    const attemptId = req.params.id;
+
+    if (typeof attemptId !== "string" || !attemptId.trim()) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid quiz attempt ID.",
+      });
+      return;
+    }
+
     const owner = getAttemptOwner(req, res);
 
     const result = await submitQuizAttemptService(
       owner,
-      req.params.id,
+      attemptId,
       req.body.answers
     );
 
@@ -126,8 +133,16 @@ export const getMyAttemptsController = async (
   res: Response
 ): Promise<void> => {
   try {
+    if (!req.user) {
+      res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+      return;
+    }
+
     const result = await getMyAttemptsService(
-      req.user!.id,
+      req.user.id,
       {
         page: req.query.page as string,
         limit: req.query.limit as string,
@@ -157,11 +172,29 @@ export const getQuizAttemptByIdController = async (
   res: Response
 ): Promise<void> => {
   try {
+    if (!req.user) {
+      res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+      return;
+    }
+
+    const attemptId = req.params.id;
+
+    if (typeof attemptId !== "string" || !attemptId.trim()) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid quiz attempt ID.",
+      });
+      return;
+    }
+
     const result = await getQuizAttemptByIdService(
       {
-        userId: req.user!.id,
+        userId: req.user.id,
       },
-      req.params.id
+      attemptId
     );
 
     res.status(200).json({
@@ -191,7 +224,15 @@ export const getMyPerformanceController = async (
   res: Response
 ): Promise<void> => {
   try {
-    const result = await getMyPerformanceService(req.user!.id);
+    if (!req.user) {
+      res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+      return;
+    }
+
+    const result = await getMyPerformanceService(req.user.id);
 
     res.status(200).json({
       success: true,

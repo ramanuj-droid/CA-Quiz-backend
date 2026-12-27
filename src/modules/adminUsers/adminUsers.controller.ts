@@ -1,4 +1,3 @@
-
 import type { Request, Response } from "express";
 
 import {
@@ -7,7 +6,10 @@ import {
   deleteUserService,
 } from "./adminUsers.service.js";
 
-// Get all users
+// ==========================================
+// GET ALL USERS
+// ==========================================
+
 export const getAllUsersController = async (
   req: Request,
   res: Response
@@ -36,7 +38,10 @@ export const getAllUsersController = async (
   }
 };
 
-// Get users KPI
+// ==========================================
+// GET USERS KPI
+// ==========================================
+
 export const getUsersKpiController = async (
   _req: Request,
   res: Response
@@ -60,13 +65,26 @@ export const getUsersKpiController = async (
   }
 };
 
-// Delete user
+// ==========================================
+// DELETE USER
+// ==========================================
+
 export const deleteUserController = async (
   req: Request,
   res: Response
 ): Promise<void> => {
   try {
-    const result = await deleteUserService(req.params.id);
+    const userId = req.params.id;
+
+    if (typeof userId !== "string") {
+      res.status(400).json({
+        success: false,
+        message: "Invalid user ID.",
+      });
+      return;
+    }
+
+    const result = await deleteUserService(userId);
 
     res.status(200).json({
       success: true,

@@ -8,13 +8,19 @@ import { QUIZ_SCORING } from "../quiz/quiz.constants.js";
 
 // ====================== TYPES ====================== //
 
-interface SubmitAnswer { questionId: string; selectedAnswers: string[]; }
+interface SubmitAnswer {
+  questionId: string;
+  selectedAnswers: string[];
+}
 
 export type AttemptOwner =
-  | { userId: string; guestSessionId?: never; }
-  | { userId?: never; guestSessionId: string; };
+  | { userId: string; guestSessionId?: never }
+  | { userId?: never; guestSessionId: string };
 
-interface OwnerFilter { user: Types.ObjectId | null; guestSessionId: string | null; }
+interface OwnerFilter {
+  user: Types.ObjectId | null;
+  guestSessionId: string | null;
+}
 
 // ====================== OWNER FILTER ====================== //
 
@@ -235,7 +241,8 @@ export const submitQuizAttemptService = async (
       );
     }
 
-    const validOptionValues = new Set(
+    // Explicitly use string values for runtime option validation.
+    const validOptionValues = new Set<string>(
       question.options.map((option) => option.value)
     );
 

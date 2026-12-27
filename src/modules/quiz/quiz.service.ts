@@ -1,16 +1,8 @@
-
 import { env } from "../../config/env.js";
 
-import {
-  EXAM_CONFIG,
-  QUIZ_SOURCE_CONFIG,
-} from "./quiz.constants.js";
+import {  EXAM_CONFIG,  QUIZ_SOURCE_CONFIG, } from "./quiz.constants.js";
 
-import type {
-  ExamType,
-  GNewsArticle,
-  GNewsResponse,
-} from "./quiz.types.js";
+import type {  ExamType,  GNewsArticle,  GNewsResponse,} from "./quiz.types.js";
 
 const REQUEST_TIMEOUT = 15000;
 const ARTICLES_PER_KEYWORD = 10;
@@ -198,8 +190,17 @@ export const getCurrentAffairsArticles = async (
     const allArticles: GNewsArticle[] = [];
 
     // Fetch articles one at a time with a rate-limit delay.
-    for (let index = 0; index < examConfig.searchKeywords.length; index++) {
+    for (
+      let index = 0;
+      index < examConfig.searchKeywords.length;
+      index++
+    ) {
       const keyword = examConfig.searchKeywords[index];
+
+      // Protect against undefined array values.
+      if (keyword === undefined) {
+        continue;
+      }
 
       console.log(
         `Fetching GNews articles (${index + 1}/${examConfig.searchKeywords.length}): ${keyword}`

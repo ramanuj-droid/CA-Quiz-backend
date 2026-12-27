@@ -2,9 +2,26 @@ import type { Request, Response, NextFunction } from "express";
 import mongoose from "mongoose";
 
 import Quiz from "./quiz.model.js";
+
 import { generateQuizSchema, submitQuizSchema, checkAnswerSchema,} from "./quiz.validation.js";
+
 import { generateQuizQuestions } from "./quiz.generator.js";
-import { QUIZ_SOURCE_CONFIG } from "./quiz.constants.js";
+
+import {  QUIZ_SOURCE_CONFIG,  ALLOWED_QUESTION_COUNTS,} from "./quiz.constants.js";
+
+import type { QuestionCount } from "./quiz.types.js";
+
+// ============================================
+// QUESTION COUNT TYPE GUARD
+// ============================================
+
+const isQuestionCount = (
+  value: number
+): value is QuestionCount => {
+  return ALLOWED_QUESTION_COUNTS.some(
+    (count) => count === value
+  );
+};
 
 // ============================================
 // PUBLIC QUESTIONS
@@ -24,7 +41,11 @@ const getPublicQuestions = (questions: any[]) => {
 // GENERATE QUIZ - PUBLIC
 // ============================================
 
-export const generateQuizController = async ( req: Request, res: Response, next: NextFunction) => {
+export const generateQuizController = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
   try {
     const validation = generateQuizSchema.safeParse(req.body);
 
@@ -37,6 +58,14 @@ export const generateQuizController = async ( req: Request, res: Response, next:
     }
 
     const { exam, questionCount } = validation.data;
+
+    // Ensure question count matches supported QuestionCount type.
+    if (!isQuestionCount(questionCount)) {
+      return res.status(400).json({
+        success: false,
+        message: "Question count must be 5, 10 or 20.",
+      });
+    }
 
     // Generate questions using Gemini.
     const questions = await generateQuizQuestions(
@@ -92,7 +121,11 @@ export const generateQuizController = async ( req: Request, res: Response, next:
 // CHECK ANSWER - PUBLIC
 // ============================================
 
-export const checkAnswerController = async ( req: Request,  res: Response,  next: NextFunction) => {
+export const checkAnswerController = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
   try {
     const validation = checkAnswerSchema.safeParse(req.body);
 
@@ -104,7 +137,11 @@ export const checkAnswerController = async ( req: Request,  res: Response,  next
       });
     }
 
-    const { quizId, questionId, selectedAnswer, } = validation.data;
+    const {
+      quizId,
+      questionId,
+      selectedAnswer,
+    } = validation.data;
 
     // Validate MongoDB IDs.
     if (
@@ -163,7 +200,11 @@ export const checkAnswerController = async ( req: Request,  res: Response,  next
 // SUBMIT QUIZ - PUBLIC
 // ============================================
 
-export const submitQuizController = async ( req: Request, res: Response, next: NextFunction) => {
+export const submitQuizController = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
   try {
     const validation = submitQuizSchema.safeParse(req.body);
 
@@ -240,13 +281,18 @@ export const submitQuizController = async ( req: Request, res: Response, next: N
           answer.questionId === question._id.toString()
       );
 
-      if ( !submittedAnswer || submittedAnswer.selectedAnswer === null) {
+      if (
+        !submittedAnswer ||
+        submittedAnswer.selectedAnswer === null
+      ) {
         continue;
       }
 
       attempted++;
 
-      if ( submittedAnswer.selectedAnswer === question.correctAnswer) {
+      if (
+        submittedAnswer.selectedAnswer === question.correctAnswer
+      ) {
         correct++;
       } else {
         wrong++;

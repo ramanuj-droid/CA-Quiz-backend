@@ -1,7 +1,11 @@
+
 import mongoose, { Schema } from "mongoose";
 import type { Document, Model, Types } from "mongoose";
 
-export type QuizAttemptStatus = | "IN_PROGRESS" | "COMPLETED" | "ABANDONED";
+export type QuizAttemptStatus =
+  | "IN_PROGRESS"
+  | "COMPLETED"
+  | "ABANDONED";
 
 export interface IAttemptAnswer {
   question: Types.ObjectId;
@@ -38,7 +42,7 @@ export interface IQuizAttempt extends Document {
   updatedAt: Date;
 }
 
-//======== ATTEMPT ANSWER SCHEMA =======================
+//================ ATTEMPT ANSWER SCHEMA =================
 
 const attemptAnswerSchema = new Schema<IAttemptAnswer>(
   {
@@ -70,8 +74,7 @@ const attemptAnswerSchema = new Schema<IAttemptAnswer>(
   { _id: false }
 );
 
-
-//================ QUIZ ATTEMPT SCHEMA =======================
+//================ QUIZ ATTEMPT SCHEMA =================
 
 const quizAttemptSchema = new Schema<IQuizAttempt>(
   {
@@ -81,16 +84,6 @@ const quizAttemptSchema = new Schema<IQuizAttempt>(
       ref: "Auth",
       default: null,
       index: true,
-      validate: {
-        validator: function (
-          this: IQuizAttempt,
-          value: Types.ObjectId | null
-        ) {
-          return Boolean(value) !== Boolean(this.guestSessionId);
-        },
-        message:
-          "An attempt must belong to either a registered user or a guest session.",
-      },
     },
 
     // Secure guest session identifier.
@@ -98,16 +91,6 @@ const quizAttemptSchema = new Schema<IQuizAttempt>(
       type: String,
       default: null,
       index: true,
-      validate: {
-        validator: function (
-          this: IQuizAttempt,
-          value: string | null
-        ) {
-          return Boolean(value) !== Boolean(this.user);
-        },
-        message:
-          "An attempt must belong to either a registered user or a guest session.",
-      },
     },
 
     quiz: {
@@ -195,17 +178,33 @@ const quizAttemptSchema = new Schema<IQuizAttempt>(
   }
 );
 
-//====================== INDEXES ======================
+//================ OWNERSHIP VALIDATION =================
 
-quizAttemptSchema.index({ user: 1, completedAt: -1, });
-quizAttemptSchema.index({ guestSessionId: 1, completedAt: -1, });
-quizAttemptSchema.index({ status: 1, completedAt: -1,});
-quizAttemptSchema.index({ quiz: 1, status: 1,});
+// Every attempt must belong to exactly one owner:
+// either a registered user or a guest session.
+quizAttemptSchema.pre("validate", function () {
+  const hasUser = Boolean(this.user);
+  const hasGuestSession = Boolean(this.guestSessionId);
 
-//====================== MODEL ======================
+  if (hasUser === hasGuestSession) {
+    this.invalidate(
+      "user",
+      "An attempt must belong to either a registered user or a guest session."
+    );
+  }
+});
+
+//================ INDEXES =================
+
+quizAttemptSchema.index({ user: 1, completedAt: -1 });
+quizAttemptSchema.index({ guestSessionId: 1, completedAt: -1 });
+quizAttemptSchema.index({ status: 1, completedAt: -1 });
+quizAttemptSchema.index({ quiz: 1, status: 1 });
+
+//================ MODEL =================
 
 const QuizAttempt: Model<IQuizAttempt> =
   mongoose.models.QuizAttempt ||
-  mongoose.model<IQuizAttempt>( "QuizAttempt", quizAttemptSchema );
+  mongoose.model<IQuizAttempt>("QuizAttempt", quizAttemptSchema);
 
 export default QuizAttempt;

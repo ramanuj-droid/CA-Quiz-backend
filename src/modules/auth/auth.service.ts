@@ -1,30 +1,46 @@
-
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 
 import Auth from "./auth.model.js";
+import type { ExamPreference } from "./auth.model.js";
 import { env } from "../../config/env.js";
 
-// Generate JWT token
+//=============== GENERATE JWT TOKEN =======================
+
 const generateToken = (userId: string): string => {
+  const options: jwt.SignOptions = {
+    expiresIn: env.JWT_EXPIRES_IN as NonNullable<
+      jwt.SignOptions["expiresIn"]
+    >,
+  };
+
   return jwt.sign(
     { id: userId },
     env.JWT_SECRET,
-    { expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions["expiresIn"] }
+    options
   );
 };
 
-// Register user
+
+//================ REGISTER USER =======================
+
 export const registerService = async (data: {
   username: string;
   email: string;
   password: string;
-  examPreference?: string;
+  examPreference?: ExamPreference;
 }) => {
-  const { username, email, password, examPreference } = data;
+  const {
+    username,
+    email,
+    password,
+    examPreference,
+  } = data;
+
+  const normalizedEmail = email.toLowerCase().trim();
 
   const existingUser = await Auth.findOne({
-    email: email.toLowerCase().trim(),
+    email: normalizedEmail,
   });
 
   if (existingUser) {
@@ -33,13 +49,15 @@ export const registerService = async (data: {
 
   const hashedPassword = await bcrypt.hash(password, 12);
 
-  const user = await Auth.create({
-    username,
-    email: email.toLowerCase().trim(),
+  const user = new Auth({
+    username: username.trim(),
+    email: normalizedEmail,
     password: hashedPassword,
-    examPreference: examPreference || "OTHER",
+    examPreference: examPreference ?? "OTHER",
     role: "USER",
   });
+
+  await user.save();
 
   return {
     id: user._id,
@@ -52,7 +70,8 @@ export const registerService = async (data: {
   };
 };
 
-// Login user
+// ============= LOGIN USER ====================
+
 export const loginService = async (data: {
   email: string;
   password: string;
@@ -95,7 +114,8 @@ export const loginService = async (data: {
   };
 };
 
-// Logout user
+//============== LOGOUT USER =======================
+
 export const logoutService = async () => {
   return {
     message: "Logged out successfully.",

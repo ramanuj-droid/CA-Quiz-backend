@@ -1,4 +1,3 @@
-
 import type { Request, Response } from "express";
 
 import {
@@ -8,31 +7,12 @@ import {
   deleteSupportService,
 } from "./adminSupport.service.js";
 
-import {
-  createGuestSupportService,
-  createUserSupportService,
-} from "./support.service.js";
-
-import type {
-  SupportStatus,
-  SupportSubject,
-} from "./adminSupport.model.js";
-
+import {  createGuestSupportService,  createUserSupportService,} from "./support.service.js";
+import type {  SupportStatus,  SupportSubject, } from "./adminSupport.model.js";
 import type { AuthRequest } from "../../middlewares/auth.middleware.js";
 
-const ALLOWED_SUBJECTS: SupportSubject[] = [
-  "LOGIN_ISSUE",
-  "ACCOUNT_RELATED",
-  "QUIZ_SUBMISSION",
-  "TECHNICAL_ISSUE",
-  "OTHER",
-];
-
-const ALLOWED_STATUSES: SupportStatus[] = [
-  "OPEN",
-  "IN_PROGRESS",
-  "RESOLVED",
-];
+const ALLOWED_SUBJECTS: SupportSubject[] = [  "LOGIN_ISSUE",  "ACCOUNT_RELATED",  "QUIZ_SUBMISSION",  "TECHNICAL_ISSUE",  "OTHER",];
+const ALLOWED_STATUSES: SupportStatus[] = [  "OPEN",  "IN_PROGRESS",  "RESOLVED",];
 
 // ==========================================
 // GUEST SUPPORT SUBMISSION
@@ -230,8 +210,18 @@ export const updateSupportStatusController = async (
       return;
     }
 
+    const ticketId = req.params.id;
+
+    if (typeof ticketId !== "string") {
+      res.status(400).json({
+        success: false,
+        message: "Invalid support ticket ID.",
+      });
+      return;
+    }
+
     const result = await updateSupportStatusService(
-      req.params.id,
+      ticketId,
       status
     );
 
@@ -266,7 +256,17 @@ export const deleteSupportController = async (
   res: Response
 ): Promise<void> => {
   try {
-    const result = await deleteSupportService(req.params.id);
+    const ticketId = req.params.id;
+
+    if (typeof ticketId !== "string") {
+      res.status(400).json({
+        success: false,
+        message: "Invalid support ticket ID.",
+      });
+      return;
+    }
+
+    const result = await deleteSupportService(ticketId);
 
     res.status(200).json({
       success: true,
